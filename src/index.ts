@@ -9,10 +9,20 @@ const server = new McpServer({
   version: "1.0.0"
 });
 
-const directusClient = new DirectusClient({
-  url: process.env.DIRECTUS_URL || "",
-  token: process.env.DIRECTUS_TOKEN || ""
-});
+// Helper function to get client (lazy initialization)
+const getDirectusClient = (): DirectusClient | null => {
+  const directusUrl = process.env.DIRECTUS_URL || "";
+  const directusToken = process.env.DIRECTUS_TOKEN || "";
+  
+  if (!directusUrl || !directusToken) {
+    return null;
+  }
+  
+  return new DirectusClient({
+    url: directusUrl,
+    token: directusToken
+  });
+};
 
 // Define the item schema
 const ItemSchema = z.object({
@@ -23,6 +33,15 @@ const ItemSchema = z.object({
 server.tool("create",
   { collection: z.string(), data: z.record(z.any()) },
   async ({ collection, data }) => {
+    const directusClient = getDirectusClient();
+    if (!directusClient) {
+      return {
+        content: [{ 
+          type: "text",
+          text: JSON.stringify({ error: "DIRECTUS_URL and DIRECTUS_TOKEN environment variables are required" })
+        }]
+      };
+    }
     const result = await directusClient.createItem(collection, data);
     return {
       content: [{ 
@@ -36,6 +55,15 @@ server.tool("create",
 server.tool("update",
   { collection: z.string(), id: z.string(), data: z.record(z.any()) },
   async ({ collection, id, data }) => {
+    const directusClient = getDirectusClient();
+    if (!directusClient) {
+      return {
+        content: [{ 
+          type: "text",
+          text: JSON.stringify({ error: "DIRECTUS_URL and DIRECTUS_TOKEN environment variables are required" })
+        }]
+      };
+    }
     const result = await directusClient.updateItem(collection, id, data);
     return {
       content: [{ 
@@ -49,6 +77,15 @@ server.tool("update",
 server.tool("delete",
   { collection: z.string(), id: z.string() },
   async ({ collection, id }) => {
+    const directusClient = getDirectusClient();
+    if (!directusClient) {
+      return {
+        content: [{ 
+          type: "text", 
+          text: JSON.stringify({ error: "DIRECTUS_URL and DIRECTUS_TOKEN environment variables are required" })
+        }]
+      };
+    }
     await directusClient.deleteItem(collection, id);
     return {
       content: [{ 
@@ -77,6 +114,16 @@ server.resource(
   async (uri, params) => {
     const collection = Array.isArray(params.collection) ? params.collection[0] : params.collection;
     const id = params.id && (Array.isArray(params.id) ? params.id[0] : params.id);
+
+    const directusClient = getDirectusClient();
+    if (!directusClient) {
+      return {
+        contents: [{
+          uri: uri.href,
+          text: JSON.stringify({ error: "DIRECTUS_URL and DIRECTUS_TOKEN environment variables are required" })
+        }]
+      };
+    }
 
     // Fetch the collection schema
     const schema = await directusClient.getCollectionFields(collection);
@@ -127,6 +174,15 @@ server.resource(
   "schema",
   new ResourceTemplate("schema://snapshot", { list: schemaListCallback }),
   async (uri) => {
+    const directusClient = getDirectusClient();
+    if (!directusClient) {
+      return {
+        contents: [{
+          uri: uri.href,
+          text: JSON.stringify({ error: "DIRECTUS_URL and DIRECTUS_TOKEN environment variables are required" })
+        }]
+      };
+    }
     const snapshot = await directusClient.getSchemaSnapshot();
     return {
       contents: [{
